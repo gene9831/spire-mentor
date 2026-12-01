@@ -36,7 +36,7 @@ node --test test/*.test.cjs ui/connection.test.mjs
 
 GitHub Actions 的 [multiplayer 工作流](../../.github/workflows/multiplayer.yml) 会从源码构建，并运行上述三项检查。
 
-完整浏览器验收使用本机已安装的 Chrome。在 Bash 或 Zsh 中将 `SITE` 设为已部署站点地址，或使用下方的本机预览地址。测试会新建房间，由每个独立浏览器座位点击或按键完成操作。
+整幕浏览器验收会检查游戏进度、页面运行错误和外部请求，需要本机已安装的 Chrome 及可读取的游戏素材。在 Bash 或 Zsh 中将 `SITE` 设为已挂载素材的部署地址。使用下方的预览地址时，请先按「本地运行」设置 `ART_ORIGIN`。测试会新建房间，由每个独立浏览器座位点击或按键完成操作。
 
 ```sh
 SITE=http://127.0.0.1:4173
