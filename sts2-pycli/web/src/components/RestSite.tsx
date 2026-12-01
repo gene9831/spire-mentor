@@ -202,6 +202,7 @@ export default function RestSite({ step, onChoose }: { step: Step; onChoose?: Ch
                 key={o.index}
                 type="button"
                 className={cls}
+                data-option-index={o.index}
                 disabled={disabled}
                 aria-label={name}
                 title={taken ? t("{name} — chosen in this run", { name }) : name}

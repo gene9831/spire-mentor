@@ -99,6 +99,7 @@ export default function GameHud({
   onOpenDeck,
   scores,
   onUsePotion,
+  usablePotionSlots,
   onDiscardPotion,
 }: {
   state: CombatState;
@@ -107,6 +108,7 @@ export default function GameHud({
   /** The fight's advice rows, for a socket's win number (engine numbers on). */
   scores?: Score[];
   onUsePotion?: (slot: number) => void;
+  usablePotionSlots?: ReadonlySet<number>;
   onDiscardPotion?: (slot: number) => void;
 }) {
   const p = state.player;
@@ -186,7 +188,7 @@ export default function GameHud({
       )}
       {socketCount > 0 && (
         <PotionTray potions={potions} slots={socketCount} scores={scores}
-          onUse={onUsePotion} onDiscard={onDiscardPotion} />
+          onUse={onUsePotion} usableSlots={usablePotionSlots} onDiscard={onDiscardPotion} />
       )}
       {p.relics && p.relics.length > 0 && <RelicTray relics={p.relics} skin="hud" />}
       <span className="gs-hud-right">

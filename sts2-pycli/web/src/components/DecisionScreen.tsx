@@ -33,7 +33,7 @@ export default function DecisionScreen({
   // GH #1347: the Blitz chest, two relics over two rounds (the `rewards`
   // decision with `chest_picks_left`). Any other `rewards` screen keeps the
   // generic list at the foot of the switch.
-  if (step.decision === "rewards" && step.state.chest_picks_left != null) {
+  if (step.decision === "rewards" && (step.state.chest_picks_left != null || (step.state as {party_treasure?:boolean}).party_treasure)) {
     return <ChestRewards step={step} onChoose={onChoose} />;
   }
   switch (step.decision) {

@@ -877,6 +877,31 @@ pub fn specs_for_character(character: CharacterId) -> &'static [fn() -> super::t
     all
 }
 
+/// Out-of-combat pools for party rewards use the game's versioned pool
+/// order. Sixteen v0.111 co-op cards have specs outside the legacy solo
+/// slices, and must occupy their original positions in every seeded draw.
+fn reward_pool_specs(
+    pool: super::pool_order::Pool,
+    run: RunCardFilter,
+) -> Box<dyn Iterator<Item = CardSpec>> {
+    use super::pool_order::{generate_all_cards, Pool};
+    if run.multiplayer {
+        return Box::new(
+            generate_all_cards(pool, run.version)
+                .iter()
+                .copied()
+                .filter(|&id| !crate::unlocks::is_card_locked(id))
+                .filter_map(spec_for_card_id)
+                .map(move |spec| super::v0111::spec_for(spec, run.version)),
+        );
+    }
+    let slice = match pool {
+        Pool::Character(c) => specs_for_character(c),
+        Pool::Colorless => COLORLESS_SPECS,
+    };
+    Box::new(specs_in(slice, run.version))
+}
+
 /// The epoch-filtered variant of [`specs_for_character`], reached only when a
 /// locked set is installed (GH #367). Cached per `(character, unlocks
 /// generation)` and leaked — see the twin in
@@ -1268,7 +1293,7 @@ pub fn roll_noncombat_card_reward_options(rs: &mut RunState) -> Vec<CardId> {
 /// (`LastingCandy.cs:107`), so a `CardCreationSource.Other` slate skips it.
 #[must_use]
 pub fn roll_noncombat_card_reward_cards(rs: &mut RunState) -> Vec<sts2_core::cards::Card> {
-    let mut cards = roll_noncombat_card_reward_slate(rs, None, false);
+    let mut cards = roll_noncombat_card_reward_slate(rs, None, false, false);
     let _ = sts2_core::run_effects::dispatch_modify_card_reward_options_late(rs, &mut cards);
     cards
 }
@@ -1288,7 +1313,14 @@ pub fn roll_noncombat_card_reward_cards_no_upgrade(
     rs: &mut RunState,
     count: usize,
 ) -> Vec<sts2_core::cards::Card> {
-    roll_noncombat_card_reward_slate(rs, Some(count), true)
+    roll_noncombat_card_reward_slate(rs, Some(count), true, false)
+}
+
+/// Massive Scroll: regular encounter rarity odds and upgrade rolls on the
+/// recipient's Rewards stream, restricted to multiplayer cards from the
+/// character and colorless pools (MassiveScroll.AfterObtained).
+pub(crate) fn roll_massive_scroll_cards(rs: &mut RunState, count: usize) -> Vec<sts2_core::Card> {
+    roll_noncombat_card_reward_slate(rs, Some(count), false, true)
 }
 
 /// Shared body of the `CardCreationSource.Other` card-reward rollers: fold the
@@ -1299,6 +1331,7 @@ fn roll_noncombat_card_reward_slate(
     rs: &mut RunState,
     count: Option<usize>,
     no_upgrade_roll: bool,
+    multiplayer_cards_only: bool,
 ) -> Vec<sts2_core::cards::Card> {
     use sts2_core::card_rewards::{
         combat_card_upgrade_base_chance, roll_for_upgrade_with_dotnet, RarityContext,
@@ -1307,6 +1340,7 @@ fn roll_noncombat_card_reward_slate(
     let mut opts =
         rs.modify_card_reward_creation_options(sts2_core::runstate::CardRewardGenerationOptions {
             card_creation_source: "other",
+            include_colorless: multiplayer_cards_only,
             ..sts2_core::runstate::CardRewardGenerationOptions::default()
         });
     if no_upgrade_roll {
@@ -1352,7 +1386,9 @@ fn roll_noncombat_card_reward_slate(
                     RunCardFilter::of(rs),
                 )
             };
-            candidates.retain(|id| !chosen.contains(id));
+            candidates.retain(|id| {
+                !chosen.contains(id) && (!multiplayer_cards_only || is_multiplayer_only(*id))
+            });
             if !candidates.is_empty() {
                 break;
             }
@@ -2065,9 +2101,12 @@ pub fn sample_distinct_cards_of_rarity(
     // GlimpseBeyond/BeaconOfHope/HammerTime/Ignition) — matching the filter the
     // sibling pool builders [`eligible_ids_for_rarity`] /
     // [`generate_scroll_box_bundles`] already apply.
-    let mut pool: Vec<CardId> = specs_in(specs_for_character(character), rs.game_version)
-        .filter_map(|s| (s.rarity == rarity && RunCardFilter::of(rs).allows(s.id)).then_some(s.id))
-        .collect();
+    let mut pool: Vec<CardId> = reward_pool_specs(
+        super::pool_order::Pool::Character(character),
+        RunCardFilter::of(rs),
+    )
+    .filter_map(|s| (s.rarity == rarity && RunCardFilter::of(rs).allows(s.id)).then_some(s.id))
+    .collect();
     let take = n.min(pool.len());
     let rng = &mut rs.rng.rewards;
     let mut out: Vec<CardId> = Vec::with_capacity(take);
@@ -2183,6 +2222,8 @@ pub fn is_multiplayer_only(id: CardId) -> bool {
 /// `CardModel.cs:1209`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunCardFilter {
+    /// True for a room with multiple participants.
+    pub multiplayer: bool,
     /// The run's game build.
     pub version: sts2_core::GameVersion,
     /// The run's game mode.
@@ -2195,15 +2236,18 @@ impl RunCardFilter {
     pub fn of(rs: &RunState) -> Self {
         Self {
             version: rs.game_version,
+            multiplayer: rs.lan_party_size > 1,
             mode: rs.game_mode,
         }
     }
 
-    /// C# `CardModel.IsAllowedInRun(runState)` for a single-player run.
+    /// C# `GetUnlockedCards` respects the run's player-count constraint.
+    /// In v0.111.1, 37 built-in cards are multiplayer-only and no built-in
+    /// card declares the single-player-only constraint.
     #[must_use]
     pub fn allows(self, id: CardId) -> bool {
         let banned_in_blitz = self.mode.is_blitz() && sts2_core::blitz::card_not_allowed(id);
-        !is_multiplayer_only(id) && !banned_in_blitz
+        (self.multiplayer || !is_multiplayer_only(id)) && !banned_in_blitz
     }
 }
 
@@ -2212,32 +2256,22 @@ impl From<sts2_core::GameVersion> for RunCardFilter {
         Self {
             version,
             mode: sts2_core::GameMode::Standard,
+            multiplayer: false,
         }
     }
 }
 
 #[must_use]
 pub fn generate_scroll_box_bundles(rs: &mut RunState, character: CharacterId) -> Vec<Vec<CardId>> {
-    fn pool_of(
-        character: CharacterId,
-        rarity: CardRarity,
-        version: sts2_core::GameVersion,
-    ) -> Vec<CardId> {
-        specs_in(specs_for_character(character), version)
-            .filter_map(|s| {
-                // Single-player reward pools exclude `MultiplayerOnly` cards
-                // (C# `CardFactory.FilterForPlayerCount` / the possible-cards
-                // filter). The Rust port otherwise leaves these in the pool
-                // (the `MultiplayerConstraint` simplification), which would
-                // make the rarity pool one larger than C#'s and shift every
-                // RNG-indexed pick. Filtering here keeps Scroll Boxes bundles
-                // byte-faithful (e.g. Necrobinder's `LegionOfBone`).
-                (s.rarity == rarity && !is_multiplayer_only(s.id)).then_some(s.id)
-            })
+    let run = RunCardFilter::of(rs);
+    let pool_of = |rarity| -> Vec<CardId> {
+        reward_pool_specs(super::pool_order::Pool::Character(character), run)
+            .filter(|s| s.rarity == rarity && run.allows(s.id))
+            .map(|s| s.id)
             .collect()
-    }
-    let commons = pool_of(character, CardRarity::Common, rs.game_version);
-    let uncommons = pool_of(character, CardRarity::Uncommon, rs.game_version);
+    };
+    let commons = pool_of(CardRarity::Common);
+    let uncommons = pool_of(CardRarity::Uncommon);
     // C# `flag = player.Character is Defect` gates the per-bundle Claw roll
     // (`ScrollBoxes.cs:53,65`). For Defect the `rewards.NextInt(100)` is
     // evaluated every bundle iteration (short-circuit means non-Defect skips
@@ -2684,10 +2718,9 @@ pub(crate) fn eligible_ids_for_rarity_in(
     run: impl Into<RunCardFilter>,
 ) -> Vec<CardId> {
     let run: RunCardFilter = run.into();
-    let version = run.version;
     let mut out: Vec<CardId> = Vec::new();
     for c in character_ids {
-        for spec in specs_in(specs_for_character(*c), version) {
+        for spec in reward_pool_specs(super::pool_order::Pool::Character(*c), run) {
             // Single-player reward pools exclude `MultiplayerOnly` cards
             // (C# `CardFactory.FilterForPlayerCount` drops them when
             // `Players.Count == 1`). The Rust port dropped the
@@ -2702,7 +2735,7 @@ pub(crate) fn eligible_ids_for_rarity_in(
         }
     }
     if include_colorless {
-        for spec in specs_in(COLORLESS_SPECS, version) {
+        for spec in reward_pool_specs(super::pool_order::Pool::Colorless, run) {
             if spec.rarity == rarity && run.allows(spec.id) {
                 out.push(spec.id);
             }
@@ -2740,17 +2773,16 @@ fn eligible_ids_for_rarity_filtered_in(
     run: impl Into<RunCardFilter>,
 ) -> Vec<CardId> {
     let run: RunCardFilter = run.into();
-    let version = run.version;
     let mut out: Vec<CardId> = Vec::new();
     for c in character_ids {
-        for spec in specs_in(specs_for_character(*c), version) {
+        for spec in reward_pool_specs(super::pool_order::Pool::Character(*c), run) {
             if spec.rarity == rarity && run.allows(spec.id) && predicate(&spec) {
                 out.push(spec.id);
             }
         }
     }
     if include_colorless {
-        for spec in specs_in(COLORLESS_SPECS, version) {
+        for spec in reward_pool_specs(super::pool_order::Pool::Colorless, run) {
             if spec.rarity == rarity && run.allows(spec.id) && predicate(&spec) {
                 out.push(spec.id);
             }
@@ -3010,14 +3042,14 @@ fn append_lasting_candy_power_reward(
     let already_offered: std::collections::BTreeSet<CardId> =
         cards.iter().map(|c| c.card_id).collect();
 
-    let version = rs.game_version;
+    let run = RunCardFilter::of(rs);
     let power_pool_for_rarity = |rarity: CardRarity, dedup: bool| -> Vec<CardId> {
         let mut v = eligible_ids_for_rarity_filtered_in(
             character_ids,
             include_colorless,
             rarity,
             |s| s.card_type == CardType::Power,
-            version,
+            run,
         );
         if dedup {
             v.retain(|id| !already_offered.contains(id));
@@ -3080,7 +3112,7 @@ fn append_lasting_candy_power_reward(
         upgrade_base,
     );
 
-    if let Some(card) = super::v0111::card_pod_for(pick, upgraded, version) {
+    if let Some(card) = super::v0111::card_pod_for(pick, upgraded, run.version) {
         cards.push(card);
     }
 }
@@ -3156,7 +3188,7 @@ fn append_lasting_candy_power_reward_v0111(
 
     let already_offered: std::collections::BTreeSet<CardId> =
         cards.iter().map(|c| c.card_id).collect();
-    let version = rs.game_version;
+    let run = RunCardFilter::of(rs);
     let power_pool_for_rarity = |rarity: CardRarity, dedup: bool| -> Vec<CardId> {
         let mut v = match &pool.custom_ids {
             // The custom pool in its own order, through the same rarity /
@@ -3166,11 +3198,9 @@ fn append_lasting_candy_power_reward_v0111(
                 .copied()
                 .filter(|&id| {
                     spec_for_card_id(id)
-                        .map(|s| super::v0111::spec_for(s, version))
+                        .map(|s| super::v0111::spec_for(s, run.version))
                         .is_some_and(|s| {
-                            s.rarity == rarity
-                                && s.card_type == CardType::Power
-                                && !is_multiplayer_only(s.id)
+                            s.rarity == rarity && s.card_type == CardType::Power && run.allows(s.id)
                         })
                 })
                 .collect(),
@@ -3179,7 +3209,7 @@ fn append_lasting_candy_power_reward_v0111(
                 pool.include_colorless,
                 rarity,
                 |s| s.card_type == CardType::Power,
-                version,
+                run,
             ),
         };
         if dedup {
@@ -3280,14 +3310,15 @@ fn merchant_character_candidates_in(
     rarity: sts2_core::card_rewards::RewardRarity,
     want_type: CardType,
     chosen: &std::collections::BTreeSet<CardId>,
-    version: sts2_core::GameVersion,
+    run: impl Into<RunCardFilter>,
 ) -> Vec<CardId> {
+    let run = run.into();
     let cr = reward_rarity_to_card_rarity(rarity);
-    specs_in(specs_for_character(character), version)
+    reward_pool_specs(super::pool_order::Pool::Character(character), run)
         .filter(|s| {
             s.rarity == cr
                 && s.card_type == want_type
-                && !is_multiplayer_only(s.id)
+                && run.allows(s.id)
                 && !chosen.contains(&s.id)
         })
         .map(|s| s.id)
@@ -3349,14 +3380,24 @@ fn merchant_roll_character_card_slot(
         .card_rarity_odds
         .roll_without_changing_odds_with_dotnet(rs.rng.shops_or_rewards(), RarityContext::Shop);
     let version = rs.game_version;
-    let mut candidates =
-        merchant_character_candidates_in(character, rarity, want_type, chosen, version);
+    let mut candidates = merchant_character_candidates_in(
+        character,
+        rarity,
+        want_type,
+        chosen,
+        RunCardFilter::of(rs),
+    );
     while candidates.is_empty() {
         match next_highest_reward_rarity(rarity) {
             Some(next) => {
                 rarity = next;
-                candidates =
-                    merchant_character_candidates_in(character, rarity, want_type, chosen, version);
+                candidates = merchant_character_candidates_in(
+                    character,
+                    rarity,
+                    want_type,
+                    chosen,
+                    RunCardFilter::of(rs),
+                );
             }
             None => break,
         }
@@ -3407,10 +3448,13 @@ fn merchant_roll_colorless_card_slot(
     use sts2_core::shop::{card_price, ShopCardEntry};
     let cr = reward_rarity_to_card_rarity(rarity);
     let version = rs.game_version;
-    let candidates: Vec<CardId> = specs_in(COLORLESS_SPECS, version)
-        .filter(|s| s.rarity == cr && !is_multiplayer_only(s.id) && !chosen.contains(&s.id))
-        .map(|s| s.id)
-        .collect();
+    let candidates: Vec<CardId> =
+        reward_pool_specs(super::pool_order::Pool::Colorless, RunCardFilter::of(rs))
+            .filter(|s| {
+                s.rarity == cr && RunCardFilter::of(rs).allows(s.id) && !chosen.contains(&s.id)
+            })
+            .map(|s| s.id)
+            .collect();
     let pick = if candidates.is_empty() {
         None
     } else {

@@ -12350,7 +12350,7 @@ fn drink_potion(
     // .SetReadyToEndTurn` fires after the whole `UsePotionAction`, so the
     // deferred end-turn runs once the potion resolves. potion-autoplay
     // fix 1.
-    if state.player.request_end_turn_after_play {
+    if state.player.request_end_turn_after_play && !crate::coop::hosted_turns(state) {
         state.player.request_end_turn_after_play = false;
         if state.phase == CombatPhase::PlayerPlayPhase && !state.is_over {
             return combat_loop::end_turn_dispatch(state);

@@ -53,6 +53,56 @@ function rewardRegion(actName?: string | null): string {
   return REWARD_REGIONS.has(n) ? n : "overgrowth";
 }
 
+export function RewardScene({ actName, children, className = "" }: {
+  actName?: string | null;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const region = rewardRegion(actName);
+  // The room's parallax plates, back to front. What separates the reference
+  // frame from a graded rectangle is not brightness (r4 matched the backdrop
+  // luminance to −3% of the ref and depth still scored 3.0) and not haze — it
+  // is SEPARATED PLANES at distinct values: a lit back wall with rock forms on
+  // it, a mid band of ruins, near-black columns crowding both edges, and a
+  // floor the cards can drop a shadow onto. r4 drew those as CSS polygons,
+  // which read as vector sawteeth; these are the game's own room layers — the
+  // same plates Board.tsx stacks for the arena — regraded much darker, one
+  // exposure step per plane. `03_a` is absent from the underdocks extract; its
+  // midground ruins are `03_b`.
+  const layer = (rel: string) => `url(${assetUrl(`rooms/${region}/${region}_${rel}.png`)})`;
+  const midLayer = region === "underdocks" ? "03_b" : "03_a";
+
+  return (
+      <div
+        className={`gs-scene gs-cardreward ${className}`.trim()}
+        style={
+          {
+            "--gs-scene-bg": layer("00"),
+            "--gs-scene-pos": "center 62%",
+            "--rw-far": layer("02_b"),
+            "--rw-mid": layer(midLayer),
+            "--rw-hang": layer("01_a"),
+            "--rw-near": `${layer("04_b")}, ${layer("04_a")}`,
+          } as CSSProperties
+        }
+      >
+        {/* Five planes, back to front, all under the shared .gs-scene vignette:
+            far stone wall → the light pass that lifts it (back-wall dome, warm
+            altar pool, floor sheen) → midground ruins → the near-black
+            foreground columns and ceiling hang → the atmospheric veil that
+            hazes the middle distance, closes the corners and fades the scene's
+            bottom edge into black (r4's dead-straight cut at the advisor rail
+            was called the single most div-like thing in the frame). */}
+        <div className="gs-cardreward-far" aria-hidden="true" />
+        <div className="gs-cardreward-cast" aria-hidden="true" />
+        <div className="gs-cardreward-mid" aria-hidden="true" />
+        <div className="gs-cardreward-near" aria-hidden="true" />
+        <div className="gs-cardreward-veil" aria-hidden="true" />
+        {children}
+      </div>
+  );
+}
+
 const QUADRANT_COLOR: Record<PartnerHint["quadrant"], string> = {
   confirmed: "oklch(68% 0.13 145)", // green — co-picked AND causal
   undiscovered: "oklch(62% 0.16 300)", // purple — causal but under-picked
@@ -397,48 +447,10 @@ export default function CardReward({ step, onChoose }: { step: Step; onChoose?: 
     return () => ro.disconnect();
   }, []);
 
-  const region = rewardRegion(step.meta?.act_name);
-  // The room's parallax plates, back to front. What separates the reference
-  // frame from a graded rectangle is not brightness (r4 matched the backdrop
-  // luminance to −3% of the ref and depth still scored 3.0) and not haze — it
-  // is SEPARATED PLANES at distinct values: a lit back wall with rock forms on
-  // it, a mid band of ruins, near-black columns crowding both edges, and a
-  // floor the cards can drop a shadow onto. r4 drew those as CSS polygons,
-  // which read as vector sawteeth; these are the game's own room layers — the
-  // same plates Board.tsx stacks for the arena — regraded much darker, one
-  // exposure step per plane. `03_a` is absent from the underdocks extract; its
-  // midground ruins are `03_b`.
-  const layer = (rel: string) => `url(${assetUrl(`rooms/${region}/${region}_${rel}.png`)})`;
-  const midLayer = region === "underdocks" ? "03_b" : "03_a";
-
   return (
     <div className="gs-cardreward-wrap">
       {/* ---- game composition: banner → trio → Skip, in the darkened room ---- */}
-      <div
-        className="gs-scene gs-cardreward"
-        style={
-          {
-            "--gs-scene-bg": layer("00"),
-            "--gs-scene-pos": "center 62%",
-            "--rw-far": layer("02_b"),
-            "--rw-mid": layer(midLayer),
-            "--rw-hang": layer("01_a"),
-            "--rw-near": `${layer("04_b")}, ${layer("04_a")}`,
-          } as CSSProperties
-        }
-      >
-        {/* Five planes, back to front, all under the shared .gs-scene vignette:
-            far stone wall → the light pass that lifts it (back-wall dome, warm
-            altar pool, floor sheen) → midground ruins → the near-black
-            foreground columns and ceiling hang → the atmospheric veil that
-            hazes the middle distance, closes the corners and fades the scene's
-            bottom edge into black (r4's dead-straight cut at the advisor rail
-            was called the single most div-like thing in the frame). */}
-        <div className="gs-cardreward-far" aria-hidden="true" />
-        <div className="gs-cardreward-cast" aria-hidden="true" />
-        <div className="gs-cardreward-mid" aria-hidden="true" />
-        <div className="gs-cardreward-near" aria-hidden="true" />
-        <div className="gs-cardreward-veil" aria-hidden="true" />
+      <RewardScene actName={step.meta?.act_name}>
         <div className="gs-cardreward-frame" ref={frameRef}>
           <div className="gs-cardreward-fit" ref={fitRef}>
             <div className="gs-cardreward-banner">
@@ -473,7 +485,7 @@ export default function CardReward({ step, onChoose }: { step: Step; onChoose?: 
                   (taken && onChoose == null ? " is-chosen" : "");
                 const mark = markFor(marks, "select_card_reward", { card_index: c.index });
                 return (
-                  <div key={c.index} className={cls}>
+                  <div key={c.index} data-card-reward={c.index} className={cls}>
                     <CardFrame card={showUpgrades ? upgradedTwin(c, glossary) : c} width={cardW} mark={mark?.tier} step={mark?.order}
                       onClick={onChoose ? () => onChoose("select_card_reward", { card_index: c.index }) : undefined} />
                     {taken && onChoose == null && (
@@ -504,7 +516,7 @@ export default function CardReward({ step, onChoose }: { step: Step; onChoose?: 
             )}
           </div>
         </div>
-      </div>
+      </RewardScene>
 
       {/* ---- advisor rail: the workbench's decision evidence, OFF the game
               surface in its own labelled tooling strip ---- */}

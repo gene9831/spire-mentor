@@ -854,7 +854,10 @@ fn enrich_card(
     };
     let mut have = have_of(&stats);
     let mut missing: BTreeSet<String> = needed.difference(&have).cloned().collect();
-    if !missing.is_empty() && in_combat {
+    if !missing.is_empty()
+        && (in_combat
+            || plain_description(card.get("id").and_then(Value::as_str), upgraded, loc).is_none())
+    {
         let mut filled = stats
             .as_ref()
             .and_then(Value::as_object)

@@ -22,6 +22,7 @@ const CHEST_H = 240;
 export default function ChestRewards({ step, onChoose }: { step: Step; onChoose?: ChooseHandler }) {
   const s = step.state;
   const rewards: ChestReward[] = s.rewards ?? [];
+  const party = (s as typeof s & {party_treasure?:boolean}).party_treasure;
   const left = s.chest_picks_left ?? rewards.length;
   const act = Math.min(3, Math.max(1, s.act ?? 1));
   const action = step.chosen_action as { action?: string; args?: { reward_index?: number } } | null;
@@ -31,7 +32,7 @@ export default function ChestRewards({ step, onChoose }: { step: Step; onChoose?
     <div className="gs-scene gs-treasure gs-treasure-pick" role="group" aria-label={t("Treasure chest")}>
       <div className="gs-treasure-banner">
         <img src={assetUrl("ui/reward_screen/reward_banner.png")} alt="" aria-hidden="true" />
-        <h2 className="gs-treasure-title">{left > 1 ? t("Choose a Relic") : t("One More Relic")}</h2>
+        <h2 className="gs-treasure-title">{party || left > 1 ? t("Choose a Relic") : t("One More Relic")}</h2>
       </div>
       <div className="gs-treasure-rig" data-act={act}>
         <SpineSprite
@@ -47,13 +48,13 @@ export default function ChestRewards({ step, onChoose }: { step: Step; onChoose?
       </div>
       <div className="gs-treasure-haul">
         <p className="gs-treasure-rounds" data-testid="chest-rounds">
-          {left > 1
+          {party ? "选择想获得的遗物，或跳过。" : left > 1
             ? t("The chest holds two relics. Take one now and the other next.")
             : t("Take the last relic, or leave it.")}
         </p>
         {rewards.map((r) => (
           <button
-            key={r.index} type="button"
+            key={r.index} type="button" data-reward-index={r.index}
             className={`gs-treasure-relic gs-treasure-take${taken === r.index ? " is-chosen" : ""}`}
             disabled={!onChoose}
             onClick={() => onChoose?.("take_reward", { reward_index: r.index })}

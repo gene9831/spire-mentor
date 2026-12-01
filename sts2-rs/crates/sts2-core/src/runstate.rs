@@ -2192,6 +2192,10 @@ pub struct RunState {
     /// only (the live advisor rebuilding a co-op run); `false` everywhere
     /// else.
     pub coop_maps: bool,
+    /// Seats in a hosted combat. Zero keeps the ordinary run entry path.
+    pub lan_party_size: u8,
+    /// Index in the fixed run roster used to seed personal random streams.
+    pub lan_seat_index: u8,
 
     /// Card-reward rarity roller with rolling pity offset. Mirrors
     /// Python `RunState.card_rarity_odds` (`run_state.py:1410`). Reset
@@ -2634,6 +2638,8 @@ impl Default for RunState {
             // can increment per act.
             acts: crate::acts::all_acts().to_vec(),
             coop_maps: false,
+            lan_party_size: 0,
+            lan_seat_index: 0,
             // Bead `sts2-rs-jyfvu`: pity-counter rarity roller defaults
             // to ascension 0 (identity at the current pin). Tests /
             // future ascension wiring construct via
@@ -3439,10 +3445,13 @@ impl RunState {
         // (modulo u32 wrap), matching the C# seed with a 0 player term.
         // v0.111.0 `EventModel.cs:234` is the same sum in `ulong`; `named`
         // follows the run's game build (GH #788).
-        let mut event_rng = self.rng.named(NEOW_EVENT_RNG_NAME);
+        let mut event_rng = self
+            .rng
+            .named_at(i64::from(self.lan_seat_index), NEOW_EVENT_RNG_NAME);
         // v0.111.0: the curse pool grew 8 -> 10 (decomp Neow.cs:96).
-        self.neow_offers = Some(crate::neow_offers::roll_neow_offers_for(
+        self.neow_offers = Some(crate::neow_offers::roll_neow_for_roster(
             self.game_version,
+            self.lan_party_size > 1,
             &mut event_rng,
         ));
     }
@@ -4122,10 +4131,7 @@ impl RunState {
     /// `generate_rest_site_options(player)` at
     /// `sts2-rl-agent@01c094d:sts2_env/run/rest_site.py:252`.
     ///
-    /// At this pin `Mend` (multiplayer) and the per-card
-    /// `modify_rest_site_options` walk are NOT included — multiplayer
-    /// is single-player and per-card options have no consumer yet.
-    /// Bead `sts2-rs-ekf4j`.
+    /// Multiplayer adds Mend to the base options before applying card and relic hooks.
     pub fn rest_site_options(&self) -> Vec<RestSiteOption> {
         let has_upgradable = self.master_deck.iter().any(Card::is_upgradable);
         let mut options = vec![
@@ -4134,6 +4140,9 @@ impl RunState {
                 enabled: has_upgradable,
             },
         ];
+        if self.lan_party_size >= 2 {
+            options.push(RestSiteOption::Mend);
+        }
         // C# `ByrdonisEgg.TryModifyRestSiteOptions` (`ByrdonisEgg.cs:19-27`):
         // when the player owns the egg it appends a `HatchRestSiteOption`.
         // The egg is the ONLY *card* implementing the modify hook (the other

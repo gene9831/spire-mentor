@@ -3134,6 +3134,28 @@ impl RunManager {
     }
 
     fn do_map_move(&mut self, col: i32) -> ActionResult {
+        self.enter_map_destination(col, None, false)
+    }
+
+    /// The party already voted on this legal point and rolled a single room.
+    /// An off-path destination may have been made available by a teammate.
+    pub fn enter_shared_map_destination(
+        &mut self,
+        col: i32,
+        room: crate::runstate::RoomType,
+    ) -> ActionResult {
+        if self.phase != Phase::MapChoice {
+            return ActionResult::InvalidForPhase;
+        }
+        self.enter_map_destination(col, Some(room), true)
+    }
+
+    fn enter_map_destination(
+        &mut self,
+        col: i32,
+        shared_room: Option<crate::runstate::RoomType>,
+        party_move: bool,
+    ) -> ActionResult {
         // `off_path` rides out of the resolver block alongside the target
         // so the `WingedBoots` charge can be spent after the immutable
         // `act_map` borrow ends (the decrement needs `&mut self`).
@@ -3173,15 +3195,16 @@ impl RunManager {
                         // to any grid-live next-row node, spending one
                         // ignore-paths use. Mirrors C# `DoMapSelect`'s
                         // `IsOffPathChoice` + `_wingedBootsOffPathUsed++`.
-                        let off_target = if self.run_state.winged_boots_uses_remaining() {
-                            act_map
-                                .points_in_row(coord.row + 1)
-                                .into_iter()
-                                .find(|p| p.col() == col)
-                                .cloned()
-                        } else {
-                            None
-                        };
+                        let off_target =
+                            if party_move || self.run_state.winged_boots_uses_remaining() {
+                                act_map
+                                    .points_in_row(coord.row + 1)
+                                    .into_iter()
+                                    .find(|p| p.col() == col)
+                                    .cloned()
+                            } else {
+                                None
+                            };
                         if let Some(off) = off_target {
                             (Some(off), true)
                         } else if children.is_empty() {
@@ -3219,7 +3242,7 @@ impl RunManager {
         let Some(point) = target_point else {
             return ActionResult::InvalidForPhase;
         };
-        if off_path {
+        if off_path && self.run_state.winged_boots_uses_remaining() {
             self.run_state.winged_boots_record_off_path();
         }
         let coord = point.coord;
@@ -3237,7 +3260,9 @@ impl RunManager {
         // still required so subsequent `next_map_children_cols` /
         // `do_map_move` calls see the real map position (bead
         // `sts2-rs-rbb10`).
-        let resolved = if point_type == crate::map::MapPointType::Unknown {
+        let resolved = if let Some(room) = shared_room {
+            room
+        } else if point_type == crate::map::MapPointType::Unknown {
             let blacklist = self.build_unknown_room_blacklist(coord);
             self.run_state.resolve_unknown_room(blacklist)
         } else {
@@ -3328,6 +3353,11 @@ impl RunManager {
         if self.run_state.game_mode.is_blitz() {
             return self.open_blitz_chest();
         }
+        if self.run_state.lan_party_size >= 2 {
+            // The party coordinates a single grab bag after every seat enters.
+            self.phase = Phase::Treasure;
+            return ActionResult::Advanced;
+        }
         if !crate::run_effects::dispatch_should_generate_treasure(&mut self.run_state) {
             self.phase = Phase::MapChoice;
             return ActionResult::Advanced;
@@ -3351,20 +3381,7 @@ impl RunManager {
             crate::card_rewards::RewardRarity::Rare => crate::runstate::RelicRarity::Rare,
         };
         let picked = self.run_state.pop_relic_from_shared_grab_bag(rarity);
-        // C# `OneOffSynchronizer.DoTreasureRoomRewards`
-        // (`OneOffSynchronizer.cs:104-117`): `double gold =
-        // Rewards.NextInt(42, 53)`, then A3 Poverty multiplies the ROLLED
-        // value by 0.75 and `GainGold((int)gold)` truncates — so at A3+
-        // the chest pays [31, 39] off the same RNG read. Bead
-        // sts2-rs-40ikw.2 (2026-06-12 ascension audit).
-        let mut gold = f64::from(self.run_state.rng.rewards.next_int(42, 52));
-        if self.run_state.has_ascension(crate::AscensionLevel::Poverty) {
-            gold *= crate::runstate::POVERTY_ASCENSION_GOLD_MULTIPLIER;
-        }
-        self.run_state.gain_gold(gold.trunc() as i32);
-        // Spoils Map quest: paid right after the chest's gold
-        // (`OneOffSynchronizer.cs:138-140`).
-        let _ = self.run_state.try_complete_spoils_quest();
+        self.grant_treasure_gold();
         if let (Some(id), true) = (picked, self.run_state.reward_screen) {
             // The chest's relic waits on the reward screen, with its own
             // skip (`NTreasureRoom.cs:248-262`, GH #1620); the gold was
@@ -3381,6 +3398,30 @@ impl RunManager {
             return ActionResult::Advanced;
         }
         self.award_chest_relic_draw();
+        self.finish_treasure(picked)
+    }
+
+    /// Pay the individual v0.111 treasure gold roll once for an eligible seat.
+    pub fn grant_treasure_gold(&mut self) {
+        // C# `OneOffSynchronizer.DoTreasureRoomRewards`
+        // (`OneOffSynchronizer.cs:104-117`): `double gold =
+        // Rewards.NextInt(42, 53)`, then A3 Poverty multiplies the ROLLED
+        // value by 0.75 and `GainGold((int)gold)` truncates — so at A3+
+        // the chest pays [31, 39] off the same RNG read. Bead
+        // sts2-rs-40ikw.2 (2026-06-12 ascension audit).
+        let mut gold = f64::from(self.run_state.rng.rewards.next_int(42, 52));
+        if self.run_state.has_ascension(crate::AscensionLevel::Poverty) {
+            gold *= crate::runstate::POVERTY_ASCENSION_GOLD_MULTIPLIER;
+        }
+        self.run_state.gain_gold(gold.trunc() as i32);
+        // Spoils Map quest: paid right after the chest's gold
+        // (`OneOffSynchronizer.cs:138-140`).
+        let _ = self.run_state.try_complete_spoils_quest();
+    }
+
+    /// Some awarded relics immediately open an upgrade, selection or reward.
+    /// Resolve that follow-up through the ordinary run action surface.
+    pub fn finish_treasure(&mut self, picked: Option<crate::RelicId>) -> ActionResult {
         if let Some(id) = picked {
             self.run_state.obtain_relic(id);
         }
@@ -3886,6 +3927,15 @@ impl RunManager {
             combat.player_won = false;
         }
         combat.is_over = true;
+        self.exit_combat_and_transition()
+    }
+
+    /// Settle a hosted combat for the projected seat through the usual reward pipeline.
+    pub fn settle_hosted_combat(&mut self, combat: CombatState) -> ActionResult {
+        if self.phase != Phase::Combat || !combat.is_over {
+            return ActionResult::InvalidForPhase;
+        }
+        self.combat = Some(combat);
         self.exit_combat_and_transition()
     }
 
@@ -7442,6 +7492,12 @@ impl RunManager {
         }
     }
 
+    /// Complete the healer's choice after a party member selected a valid ally.
+    pub fn finish_party_mend(&mut self) {
+        self.phase = Phase::MapChoice;
+        self.finish_rest_site_option(crate::runstate::RestSiteOption::Mend);
+    }
+
     /// Resolve one pick of the FRONT pending card grant (RoomFullOfCheese
     /// Gorge): append the chosen generated option to the master deck, remove it
     /// from the grant's option list, and decrement the remaining-pick count.
@@ -8326,7 +8382,7 @@ impl RunManager {
     /// blacklist, over-rolling Shop where C# excluded it (RP111/RP139:
     /// cs=event rs=shop). `current_room` is still the PREVIOUS room at this
     /// point — the call runs before `enter_room` records the new one.
-    fn build_unknown_room_blacklist(
+    pub fn build_unknown_room_blacklist(
         &self,
         coord: crate::map::MapCoord,
     ) -> std::collections::BTreeSet<crate::runstate::RoomType> {

@@ -278,6 +278,14 @@ pub fn spawn_roster(
     state: &mut CombatState,
     roster: &[(MonsterKind, MonsterSpawnArgs, i32)],
 ) -> SmallVec<[CreatureUid; 8]> {
+    spawn_roster_inner(state, roster, false)
+}
+
+fn spawn_roster_inner(
+    state: &mut CombatState,
+    roster: &[(MonsterKind, MonsterSpawnArgs, i32)],
+    defer_spawn_powers: bool,
+) -> SmallVec<[CreatureUid; 8]> {
     let n = roster.len();
     let mut uids: SmallVec<[CreatureUid; 8]> = SmallVec::with_capacity(n);
     for (i, &(kind, args, hp)) in roster.iter().enumerate() {
@@ -311,8 +319,10 @@ pub fn spawn_roster(
     if state.player.creature_uid.is_none() {
         let _ = state.init_player_creature();
     }
-    for &uid in &uids {
-        state.apply_creature_spawn_buffs(uid);
+    if !defer_spawn_powers {
+        for &uid in &uids {
+            state.apply_creature_spawn_buffs(uid);
+        }
     }
     // C# `PunchConstruct.AfterAddedToRoom` (PunchConstruct.cs:71-79): after
     // its Artifact, a PunchOff construct drops `StartingHpReduction` current
@@ -554,7 +564,16 @@ pub fn enter_combat_from_roster_for_encounter(
     state.act_index = rs.act_index;
     state.total_floor = u16::try_from(rs.csharp_total_floor().max(0)).unwrap_or(u16::MAX);
 
-    spawn_roster(&mut state, roster);
+    let hosted = rs.lan_party_size >= 2;
+    if hosted {
+        // Count all seats when rolling monster HP. The actual players are
+        // joined on the shared board before any spawn or combat hook runs.
+        state
+            .allies
+            .resize_with(usize::from(rs.lan_party_size - 1), Default::default);
+        state.is_boss = room_type == RoomType::Boss;
+    }
+    spawn_roster_inner(&mut state, roster, hosted);
     // Slot model before anything can summon (see the doc comment). Inert for
     // an empty `member_slots`; every shipped roster is already slot-ascending,
     // so this only informs a later add.
@@ -605,6 +624,10 @@ pub fn enter_combat_from_roster_for_encounter(
     // reads it.
     state.combat_log.dread_weak_encounter = encounter_is_weak && state.dominion.is_some();
 
+    if hosted {
+        state.combat_log.fur_coat_one_hp = fur_coat_room;
+        return state;
+    }
     let _ = sts2_core::combat_loop::start_combat(&mut state);
     // v0.113.0 Wuppy: its `BeforeCombatStart` summon (inside `start_combat`)
     // gives the pet a placeholder max HP, because the relic's saved `MaxHp`

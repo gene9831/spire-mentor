@@ -1433,6 +1433,24 @@ pub struct SeatStash {
     pub relics: RelicStore,
     pub combat_log: TurnEvents,
     pub powers: SmallVec<[PowerUid; 8]>,
+    /// Run-owned values used by fully hosted sessions. Read-only advisor snapshots omit these.
+    pub hosted: Option<Box<HostedSeat>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostedSeat {
+    pub gold: i32,
+    pub deck_link: Option<crate::DeckLink>,
+    pub rewards: crate::dotnet_rng::Rng,
+    pub shops: crate::dotnet_rng::Rng,
+    pub transformations: crate::dotnet_rng::Rng,
+    pub non_combat_generation: crate::dotnet_rng::Rng,
+}
+
+/// A browser-hosted fight lets the room collect every owner's ready signal.
+#[must_use]
+pub fn hosted_turns(state: &CombatState) -> bool {
+    state.coop.stash.first().is_some_and(|s| s.hosted.is_some())
 }
 
 /// Exchange the player's seat with `allies[ally]`. Calling it twice restores
@@ -1460,6 +1478,20 @@ pub fn swap_seat(state: &mut CombatState, ally: usize) {
         std::mem::swap(&mut state.combat_log, &mut stash.combat_log);
         state.player.powers = std::mem::replace(&mut stash.powers, outgoing_powers);
         state.allies[ally].powers.clear();
+        if let Some(hosted) = &mut stash.hosted {
+            std::mem::swap(&mut state.gold, &mut hosted.gold);
+            std::mem::swap(&mut state.deck_link, &mut hosted.deck_link);
+            std::mem::swap(&mut state.run_rng.rewards, &mut hosted.rewards);
+            std::mem::swap(&mut state.run_rng.shops, &mut hosted.shops);
+            std::mem::swap(
+                &mut state.run_rng.transformations,
+                &mut hosted.transformations,
+            );
+            std::mem::swap(
+                &mut state.run_rng.non_combat_generation,
+                &mut hosted.non_combat_generation,
+            );
+        }
         std::mem::swap(&mut state.coop.seated, &mut stash.seat);
     } else {
         state.allies[ally].powers = outgoing_powers;
@@ -1839,7 +1871,10 @@ fn run_seats_live(state: &mut CombatState, stage: SeatRun, allies: std::ops::Ran
         if stage == SeatRun::AutoPrePlay && ally < 8 {
             // Ready at once if an auto-played card ended their turn (VoidForm);
             // otherwise they have this round's plays ahead of them.
-            if std::mem::take(&mut state.player.request_end_turn_after_play) {
+            if state.player.request_end_turn_after_play {
+                if !hosted_turns(state) {
+                    state.player.request_end_turn_after_play = false;
+                }
                 state.coop.to_play &= !(1 << ally);
             } else {
                 state.coop.to_play |= 1 << ally;

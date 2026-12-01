@@ -659,6 +659,17 @@ fn preview_visible_part(state: &mut RunState, idx: usize) -> Option<bool> {
 /// [`spec_for`] + [`sts2_core::EventId::all`].
 #[must_use]
 pub fn pick_event(state: &mut RunState, pool: Option<&[&str]>) -> Option<EventId> {
+    pick_event_for_party(state, pool, &[])
+}
+
+/// Resolve the shared RoomSet cursor against every participant. EventModel's
+/// player predicates must hold for the whole party (including Ranwid's three
+/// negated Any checks). Non-shared events still generate one page per owner.
+pub fn pick_event_for_party(
+    state: &mut RunState,
+    pool: Option<&[&str]>,
+    teammates: &[&RunState],
+) -> Option<EventId> {
     use sts2_core::EventId;
 
     // Pool selection: caller override > shuffled act pool > static
@@ -715,7 +726,21 @@ pub fn pick_event(state: &mut RunState, pool: Option<&[&str]>) -> Option<EventId
     let mut picked: Option<EventId> = None;
     for _ in 0..pool_ids.len() {
         let candidate = pool_ids[event_index % pool_ids.len()];
-        if !state.visited_event_ids.contains(&candidate) && (spec_for(candidate).is_allowed)(state)
+        let allowed = |player: &RunState| {
+            if !teammates.is_empty() {
+                // These two shared events are unconditionally allowed in solo.
+                if candidate == EventId::DenseVegetation {
+                    return player.current_hp > super::shared::DENSE_VEGETATION_TRUDGE_DAMAGE;
+                }
+                if candidate == EventId::JungleMazeAdventure {
+                    return player.current_hp > super::act2_hive::JUNGLE_MAZE_SOLO_DAMAGE;
+                }
+            }
+            (spec_for(candidate).is_allowed)(player)
+        };
+        if !state.visited_event_ids.contains(&candidate)
+            && allowed(state)
+            && teammates.iter().all(|player| allowed(player))
         {
             picked = Some(candidate);
             break;
@@ -742,7 +767,11 @@ pub fn pick_event(state: &mut RunState, pool: Option<&[&str]>) -> Option<EventId
             // which in act 3 swaps in `WarHistorianRepy`
             // (`Models.Cards/LanternKey.cs:30-37`). The cursor still advances
             // past the replaced event, which stays unvisited.
-            if state.lantern_key_redirects_to_war_historian() {
+            if state.lantern_key_redirects_to_war_historian()
+                || teammates
+                    .iter()
+                    .any(|p| p.lantern_key_redirects_to_war_historian())
+            {
                 id = EventId::WarHistorianRepy;
             }
         }

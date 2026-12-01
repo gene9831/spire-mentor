@@ -349,12 +349,34 @@ pub fn roll_neow_offers(rng: &mut Rng) -> NeowOffers {
 /// [decompiled C# omitted — see the cited path]
 #[must_use]
 pub fn roll_neow_offers_for(version: crate::GameVersion, rng: &mut Rng) -> NeowOffers {
+    roll_neow_for_roster(version, false, rng)
+}
+
+/// Roll offers for the slot whose event RNG was supplied.
+pub fn roll_neow_for_roster(
+    version: crate::GameVersion,
+    multiplayer: bool,
+    rng: &mut Rng,
+) -> NeowOffers {
     // (1) curse pick — Neow.cs:217 + :227.
-    let cursed = next_item(rng, curse_pool_for(version));
+    let cursed = if multiplayer {
+        let pool: Vec<_> = curse_pool_for(version)
+            .iter()
+            .copied()
+            .filter(|r| *r != NeowRelic::SilverCrucible)
+            .collect();
+        next_item(rng, &pool)
+    } else {
+        next_item(rng, curse_pool_for(version))
+    };
 
     // (2) base positive pool, drop curse↔positive conflicts
     //     (Neow.cs:228-244).
     let mut positive_pool: Vec<NeowRelic> = POSITIVE_POOL.to_vec();
+    if multiplayer {
+        positive_pool.insert(7, NeowRelic::MassiveScroll);
+        positive_pool.retain(|r| *r != NeowRelic::WingedBoots);
+    }
     match cursed {
         NeowRelic::CursedPearl => positive_pool.retain(|r| *r != NeowRelic::GoldenPearl),
         NeowRelic::HeftyTablet => positive_pool.retain(|r| *r != NeowRelic::ArcaneScroll),

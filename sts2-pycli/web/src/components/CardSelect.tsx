@@ -87,7 +87,7 @@ const CHOICE_TITLES: Record<string, string> = {
  * Read-only in Replay, where the recorded selection (which card was
  * upgraded / removed / picked) is highlighted and captioned.
  */
-export default function CardSelect({ step, onChoose }: { step: Step; onChoose?: ChooseHandler }) {
+export default function CardSelect({ step, onChoose, finalizeSingle = true }: { step: Step; onChoose?: ChooseHandler; finalizeSingle?: boolean }) {
   const glossary = useGlossary();
   const [showUpgrades] = useViewUpgrades();
   // Tablet in landscape: ~517px of screen box under the chrome, against a
@@ -190,7 +190,7 @@ export default function CardSelect({ step, onChoose }: { step: Step; onChoose?: 
       return;
     }
     await onChoose("select_cards", { indices: picked.join(",") });
-    if (picked.length === 1 && max > 1) {
+    if (finalizeSingle && picked.length === 1 && max > 1) {
       await onChoose("skip_select", {});
     }
   };
@@ -270,7 +270,7 @@ export default function CardSelect({ step, onChoose }: { step: Step; onChoose?: 
       )}
       <div style={{ display: "flex", gap: short ? 10 : 16, flexWrap: "wrap" }}>
         {cards.map((c) => (
-          <div key={c.index} style={{ textAlign: "center" }}
+          <div key={c.index} data-select-index={c.index} style={{ textAlign: "center" }}
             // Not on a touchscreen: a tap's compatibility mouse events, or a
             // tap on the Smith button that left the pointer over a card, would
             // fill the preview with a card nobody picked (GH #1613).
@@ -296,14 +296,14 @@ export default function CardSelect({ step, onChoose }: { step: Step; onChoose?: 
       {onChoose && (
         <div style={{ display: "flex", gap: 12 }}>
           {needsDone && (
-            <button className="gs-select-btn" disabled={picked.length < min} onClick={() => void submit(picked)}>{t("Done ({n})", { n: picked.length })}</button>
+            <button data-choice="done" className="gs-select-btn" disabled={picked.length < min} onClick={() => void submit(picked)}>{t("Done ({n})", { n: picked.length })}</button>
           )}
           {previewFirst && picked.length === 1 && (
             <span style={{ alignSelf: "center", color: "var(--muted)", fontFamily: "var(--game-font)" }}>{context === "upgrade" ? t("tap the card again to upgrade it") : t("tap the card again to choose it")}</span>
           )}
           {skippable && (
             <div style={{ textAlign: "center" }}>
-              <button className={`gs-select-btn ${markClass(skipMark).trim()}`.trim()} style={{ position: "relative" }}
+              <button data-choice="skip" className={`gs-select-btn ${markClass(skipMark).trim()}`.trim()} style={{ position: "relative" }}
                 onClick={() => onChoose("skip_select", {})}>
                 <MarkBadge mark={skipMark} />
                 {backsOut ? t("Cancel") : t("Skip")}

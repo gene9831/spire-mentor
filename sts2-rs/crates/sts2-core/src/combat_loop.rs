@@ -2799,7 +2799,7 @@ fn finish_play_phase_start_after_recheck(state: &mut CombatState) -> StepResult 
     // of every player turn, so a high flag here was raised by this setup.
     // (Mayhem: Regent quick seed 244, the turn never ended and the enemy never
     // acted.)
-    if state.player.request_end_turn_after_play {
+    if state.player.request_end_turn_after_play && !crate::coop::hosted_turns(state) {
         state.player.request_end_turn_after_play = false;
         if state.phase == CombatPhase::PlayerPlayPhase && !state.is_over {
             return end_turn_dispatch(state);
@@ -11583,7 +11583,7 @@ fn finish_card_play_tail(state: &mut CombatState, fin: &mut CardPlayFinish) -> S
     // moved phases (e.g. via a `pending_choice`) does not get
     // double-bumped, and short-circuited when combat ended on the
     // played card so we don't stomp a `CombatWon`/`Lost` end state.
-    if state.player.request_end_turn_after_play {
+    if state.player.request_end_turn_after_play && !crate::coop::hosted_turns(state) {
         state.player.request_end_turn_after_play = false;
         if state.phase == CombatPhase::PlayerPlayPhase && !state.is_over {
             // Run the FULL end-turn pipeline synchronously, exactly as

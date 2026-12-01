@@ -19,7 +19,7 @@ export default function ChoicePanel({
       {options.length === 0 && <div style={{ color: "var(--muted)" }}>{t("no choices")}</div>}
       {options.map((o, i) => (
         <button
-          key={i}
+          key={i} data-choice-number={i}
           disabled={!o.enabled}
           onClick={() => onChoose(o.action, o.args)}
           style={{

@@ -273,8 +273,9 @@ function InkDefs({ fid }: { fid: string }) {
  *
  * ``rich`` (the parchment map screen / overlay) draws the act boss as a large
  * ink silhouette at the top of the scroll instead of a small node stamp. */
-function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1, colScale, showPlan = true, rich = false, gameVersion }: {
+function FullMapGraph({ fm, selectable, voteLabels, onSelect, jumpTargets, onJump, scale = 1, colScale, showPlan = true, rich = false, gameVersion }: {
   fm: FullMap;
+  voteLabels?: ReadonlyMap<string,string>;
   selectable?: Set<string>;
   onSelect?: (col: number, row: number) => void;
   /** Replay: ``"col,row" → {idx, floor}`` of the map decision that chose the
@@ -464,6 +465,10 @@ function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1
         const jump = !canSelect && onJump ? jumpTargets?.get(`${n.col},${n.row}`) : undefined;
         const skipHere = canSelect && skipCols.get(n.col) === true;
         const p = pos(n);
+        const votes = voteLabels?.get(`${n.col},${n.row}`);
+        const voteMark = votes && <text textAnchor="middle" y={1.95 * R} fontSize={R * 0.9}
+          fill="#3a2719" stroke="#e4cda1" strokeWidth={3 * scale} paintOrder="stroke"
+          pointerEvents="none" fontWeight={700}>{votes}</text>;
         const activate = canSelect ? () => onSelect!(n.col, n.row) : jump ? () => onJump!(jump.idx) : undefined;
         const faded = !n.visited && !isCurrent && !canSelect;
 
@@ -487,6 +492,7 @@ function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1
           return (
             <g key={`${n.col},${n.row}`} transform={`translate(${p.x},${p.y})`}
               data-current={isCurrent || undefined}
+              data-map-col={n.col} data-map-row={n.row}
               data-can={canSelect || undefined}
               data-jump={jump ? true : undefined}
               tabIndex={canSelect || jump ? 0 : undefined}
@@ -510,7 +516,7 @@ function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1
                   the last decision of the act could not be made at all. Sized
                   to the drawn silhouette rather than to `R`. */}
               {(canSelect || jump) && (
-                <rect x={-BW / 2} y={-BH + 12 * scale} width={BW} height={BH}
+                <rect data-hit x={-BW / 2} y={-BH + 12 * scale} width={BW} height={BH}
                   fill="transparent" />
               )}
               {/* The boss's own art, printed flat — see {@link bossArt} for
@@ -529,12 +535,14 @@ function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1
                     {art.name ?? t("BOSS")}
                   </text>
                 } />
+              {voteMark}
             </g>
           );
         }
         return (
           <g key={`${n.col},${n.row}`} transform={`translate(${p.x},${p.y})`}
             data-current={isCurrent || undefined}
+            data-map-col={n.col} data-map-row={n.row}
             data-can={canSelect || undefined}
             data-jump={jump ? true : undefined}
             tabIndex={canSelect || jump ? 0 : undefined}
@@ -644,6 +652,7 @@ function FullMapGraph({ fm, selectable, onSelect, jumpTargets, onJump, scale = 1
             {/* elite-skip badge: this first move keeps an elite-free escape open */}
             {skipHere && <text textAnchor="middle" x={R * 1.25} y={-R * 0.8} fontSize={0.55 * R}
               fill={PLAN} fontWeight={700} opacity={0.8}>⤳</text>}
+            {voteMark}
             {/* boss name on the small stamp (compact/minimap view) */}
             {!rich && n.type === "Boss" && fm.boss?.name && (
               <text textAnchor="middle" y={-R - fs(6)} fontSize={fs(11)} fontWeight={650}
@@ -766,8 +775,9 @@ function regionFor(actName: string | null): string {
   return "overgrowth";
 }
 
-export default function MapView({ rows, graphs, currentIdx, selectable, onSelect, onJump, scale = 1, compact = false, live = false, gameVersion }: {
+export default function MapView({ rows, graphs, currentIdx, selectable, voteLabels, onSelect, onJump, scale = 1, compact = false, live = false, gameVersion }: {
   rows: MapRow[]; graphs: MapGraph[]; currentIdx: number;
+  voteLabels?: ReadonlyMap<string,string>;
   selectable?: Set<string>; onSelect?: (col: number, row: number) => void;
   /** Replay: seek the timeline to a map decision step (click a visited node / floor row). */
   onJump?: (idx: number) => void;
@@ -893,7 +903,7 @@ export default function MapView({ rows, graphs, currentIdx, selectable, onSelect
     return (
       <div className="gs-map gs-map--compact" style={{ padding: 8, ...parchVars }}>
         {graph
-          ? <FullMapGraph fm={graph.full_map} selectable={selectable} onSelect={onSelect}
+          ? <FullMapGraph fm={graph.full_map} selectable={selectable} voteLabels={voteLabels} onSelect={onSelect}
               jumpTargets={jumpTargets} onJump={onJump} scale={scale} showPlan={showPlan} gameVersion={gameVersion} />
           : <ReconstructedRows rows={rows} currentIdx={currentIdx} onJump={onJump} />}
       </div>
@@ -943,7 +953,7 @@ export default function MapView({ rows, graphs, currentIdx, selectable, onSelect
           </div>
           <div ref={bodyRef} className="gsm-parch-body">
             {graph
-              ? <FullMapGraph fm={graph.full_map} selectable={selectable} onSelect={onSelect}
+              ? <FullMapGraph fm={graph.full_map} selectable={selectable} voteLabels={voteLabels} onSelect={onSelect}
                   jumpTargets={jumpTargets} onJump={onJump} scale={fit} colScale={colFit} showPlan={showPlan} rich gameVersion={gameVersion} />
               : <ReconstructedRows rows={rows} currentIdx={currentIdx} onJump={onJump} />}
           </div>

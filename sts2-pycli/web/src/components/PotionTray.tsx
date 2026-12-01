@@ -22,12 +22,14 @@ export default function PotionTray({
   slots,
   scores,
   onUse,
+  usableSlots,
   onDiscard,
 }: {
   potions: (Potion | null | undefined)[];
   slots?: number;
   scores?: Score[];
   onUse?: (slot: number) => void;
+  usableSlots?: ReadonlySet<number>;
   onDiscard?: (slot: number) => void;
 }) {
   // Render at least the owned potions; pad to `slots` empty sockets if known.
@@ -49,10 +51,11 @@ export default function PotionTray({
         }
         // The recommender scores a potion as stable_idx -100 - slot.
         const sc = showNumbers ? scores?.find((s) => s.stable_idx === -100 - slot) : undefined;
+        const use = onUse && (!usableSlots || usableSlots.has(slot)) ? onUse : undefined;
         const mark = marks.get(potionKey(slot)) ?? null;
         return (
           <span key={slot} className={`gs-potion${mark ? ` gs-mark-${mark.tier}` : ""}`}
-            data-testid={mark ? "potion-mark" : undefined}>
+            data-potion-slot={slot} data-testid={mark ? "potion-mark" : undefined}>
             <span className="gs-hud-socket gs-potion-filled" tabIndex={0}
               role="img" aria-label={pt.name}>
               {pt.image
@@ -69,10 +72,10 @@ export default function PotionTray({
               <span className="gs-potion-popin">
                 <span className="gs-potion-popname">{pt.name}</span>
                 {pt.description && <span className="gs-potion-popdesc">{pt.description}</span>}
-                {(onUse || onDiscard) && (
+                {(use || onDiscard) && (
                   <span className="gs-potion-actions">
-                    {onUse && (
-                      <button type="button" className="gs-potion-btn" onClick={() => onUse(slot)}>
+                    {use && (
+                      <button type="button" className="gs-potion-btn" onClick={() => use(slot)}>
                         {t("use")}
                       </button>
                     )}

@@ -295,6 +295,8 @@ export default function Board({
   step,
   onPlayCard,
   onEndTurn,
+  endTurnLabel,
+  renderAllies,
   onHint,
   onPeek,
   attack,
@@ -315,6 +317,9 @@ export default function Board({
   step: Step;
   onPlayCard?: (cardIndex: number, targetIndex?: number) => void;
   onEndTurn?: () => void;
+  endTurnLabel?: string;
+  /** Party members share the stage camera and retain their own seat targets. */
+  renderAllies?: (width: number, height: number, portrait: boolean, nearGround: number) => React.ReactNode;
   onHint?: () => void;
   /** P: peek at the AI's next action (Coach style; press-first). */
   onPeek?: () => void;
@@ -2313,13 +2318,13 @@ export default function Board({
             turn number and the win-prob hint overlay the plate. */}
         <button type="button" className={`gs-endturn${endMark ? ` gs-mark-${endMark.tier}` : ""}`}
           onClick={onEndTurn} disabled={!onEndTurn}
-          title={onEndTurn ? t("End Turn (E)") : t("End Turn (replay)")}>
+          title={endTurnLabel ?? (onEndTurn ? t("End Turn (E)") : t("End Turn (replay)"))}>
           <img className="gs-endturn-art" src={assetUrl("ui/combat_ui/end_turn_button.png")}
             alt="" aria-hidden="true" draggable={false} />
           <img className="gs-endturn-glow" src={assetUrl("ui/combat_ui/end_turn_button_glow.png")}
             alt="" aria-hidden="true" draggable={false} />
           <span className="gs-endturn-face">
-            <span>{t("End Turn {n}", { n: s.round })}</span>
+            <span>{endTurnLabel ?? t("End Turn {n}", { n: s.round })}</span>
             {endScore && <span className="gs-endturn-score">{endScore.win_prob.toFixed(2)}</span>}
             {endMark?.order != null && (
               <span className={`gs-badge gs-step-tag gs-step-${endMark.tier}`} aria-label={t("step {n}", { n: endMark.order })}>
@@ -2338,6 +2343,7 @@ export default function Board({
           The layer is inert and sits between the room's foreground and the
           hand; each combatant re-enables its own pointer. */}
       <div className="gs-actors" aria-hidden={false} ref={actorsRef}>
+        {renderAllies?.(stageBox.w, stageBox.h, Boolean(split), stageY(playerSlot.y))}
         {/* The Kaiser Crab boss AS THE ROOM (see crabParts above), mounted
             where the game mounts it: the rig hangs off the combat-room
             background at the setup scene's own position and 0.55 scale
@@ -2384,7 +2390,8 @@ export default function Board({
             band's (below). */}
         <div className="gs-side gs-side-player"
           style={splitBand ? splitStyle(splitBand.figure, pCrown, splitBand.figS, 2)
-            : slotStyle({ x: playerX, y: playerSlot.y }, spriteBodyH(p, false), 2)}>
+            : {...slotStyle({ x: playerX, y: playerSlot.y }, spriteBodyH(p, false), 2),
+              ...(renderAllies ? {left:stageBox.w * (ostyAlive ? .35 : .40)} : {})}}>
           <Combatant c={{ ...p, powers: s.player_powers }} isEnemy={false} anchor="player"
             pxPerScene={splitBand ? splitBand.figS : actorScale}
             orbs={splitBand ? undefined : s.orbs} orbSlots={splitBand ? undefined : s.orb_slots}
@@ -2402,7 +2409,8 @@ export default function Board({
           return (
             <div className="gs-side gs-side-osty"
               style={splitBand?.osty ? splitStyle(splitBand.osty.place, spriteBodyH(osty, false), splitBand.osty.scale, 2)
-                : slotStyle(ostySlot, spriteBodyH(osty, false), 2)}>
+                : {...slotStyle(ostySlot, spriteBodyH(osty, false), 2),
+                  ...(renderAllies ? {left:stageBox.w * .45} : {})}}>
               <Combatant c={osty} isEnemy={false} anchor="osty"
                 pxPerScene={splitBand?.osty ? splitBand.osty.scale : actorScale}
                 hpWidth={splitBand?.osty ? splitBand.osty.w / zoom : undefined}

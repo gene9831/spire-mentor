@@ -344,11 +344,6 @@ pub fn install_pool() {
     // sentinels — the dispatcher rolls concrete PotionKinds at flush
     // time (ib04 convention). Same shape as Orrery's CardReward push.
     register_after_obtained(RelicId::Cauldron, listener_cauldron as AfterObtainedRunFn);
-    // Bead `sts2-rs-64vb`: real `after_obtained` listener for
-    // MassiveScroll. Python `shop_event.py::MassiveScroll.after_obtained`
-    // calls `owner.offer_multiplayer_cards(3)`. Coop/multiplayer is
-    // out of scope per CLAUDE.md — collapses to 3 regular CardReward
-    // offers, same convention as Orrery (psf9).
     register_after_obtained(
         RelicId::MassiveScroll,
         listener_massive_scroll as AfterObtainedRunFn,
@@ -2722,18 +2717,17 @@ fn listener_dingy_rug(rs: &mut RunState, opts: &mut CardRewardGenerationOptions)
     EffectResult::Resolved
 }
 
-/// `MassiveScroll::after_obtained` — push `MASSIVE_SCROLL_CARDS = 3`
-/// `Reward::Card(CardReward::empty())` sentinels (Python
-/// `shop_event.py::MassiveScroll`: `owner.offer_multiplayer_cards(3)`).
-/// Coop/multiplayer is out of scope per CLAUDE.md, so this collapses
-/// to regular card-reward offers — same convention as Orrery (psf9).
-/// Bead `sts2-rs-64vb`.
+/// Offer one skippable card from the three cards produced by
+/// MassiveScroll.AfterObtained's CreateForReward and FromChooseACardScreen.
 fn listener_massive_scroll(rs: &mut RunState) -> EffectResult {
     if rs.last_obtained_relic != Some(RelicId::MassiveScroll) {
         return EffectResult::NotImplemented;
     }
-    for _ in 0..MASSIVE_SCROLL_CARDS {
-        rs.pending_rewards.push(Reward::Card(CardReward::empty()));
+    let cards = crate::cards::spec_index::roll_massive_scroll_cards(rs, MASSIVE_SCROLL_CARDS);
+    let cards = rs.offer_card_slate(cards, false);
+    if !cards.is_empty() {
+        rs.pending_card_selects
+            .push(sts2_core::runstate::PendingCardSelect::from_cards(&cards));
     }
     EffectResult::Resolved
 }
@@ -5507,9 +5501,7 @@ pub const PHILOSOPHERS_STONE_ENERGY: i32 = 1;
 /// constant and the inlined literal in lockstep.
 pub const BOOMING_CONCH_EXTRA_DRAW: i32 = 2;
 
-/// `MassiveScroll::CARDS` — multiplayer-card offers (coop is OOS,
-/// so this is the count of CardReward sentinels pushed on obtain;
-/// `shop_event.py::MassiveScroll` hard-codes 3).
+/// Number of multiplayer cards on Massive Scroll's selection screen.
 pub const MASSIVE_SCROLL_CARDS: usize = 3;
 
 /// `Cauldron::POTIONS` — random potions offered on obtain
@@ -8080,26 +8072,34 @@ mod tests {
         assert_eq!(run(), run(), "same seed → same transformed deck");
     }
 
-    /// Bead `sts2-rs-64vb`: MassiveScroll's `after_obtained` listener
-    /// must push `MASSIVE_SCROLL_CARDS = 3` `Reward::Card` sentinels
-    /// to `rs.pending_rewards` when owned.
     #[test]
-    fn listener_massive_scroll_pushes_three_card_reward_sentinels_on_obtain() {
-        use sts2_core::runstate::{Reward, RunState};
+    fn listener_massive_scroll_offers_one_skippable_choice_of_three_distinct_multiplayer_cards() {
+        use sts2_core::runstate::RunState;
         crate::relics::dispatch::ensure_installed();
         let mut rs = RunState::new();
-        let before_len = rs.pending_rewards.len();
+        rs.lan_party_size = 2;
+        rs.game_version = sts2_core::GameVersion::V0_111_0;
         rs.relics.push(RelicId::MassiveScroll);
         rs.last_obtained_relic = Some(RelicId::MassiveScroll);
         let _ = sts2_core::run_effects::dispatch_after_obtained(&mut rs);
-        assert_eq!(rs.pending_rewards.len(), before_len + MASSIVE_SCROLL_CARDS);
-        let pushed = &rs.pending_rewards[before_len..];
-        for reward in pushed {
-            assert!(
-                matches!(reward, Reward::Card(_)),
-                "MassiveScroll must push Reward::Card sentinels, got {reward:?}"
-            );
-        }
+        assert_eq!(rs.pending_card_selects.len(), 1);
+        let offer = &rs.pending_card_selects[0];
+        assert!(offer.can_skip);
+        assert_eq!(offer.options.len(), MASSIVE_SCROLL_CARDS);
+        assert_eq!(
+            offer
+                .options
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len(),
+            3
+        );
+        assert!(offer
+            .options
+            .iter()
+            .copied()
+            .all(crate::cards::spec_index::is_multiplayer_only));
+        assert!(rs.pending_rewards.is_empty());
     }
 
     /// Bead `sts2-rs-64vb`: MassiveScroll listener is noop without ownership.

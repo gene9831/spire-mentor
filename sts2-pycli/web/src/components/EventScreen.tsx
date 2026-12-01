@@ -133,6 +133,7 @@ export default function EventScreen({ step, onChoose }: { step: Step; onChoose?:
         {/* The chest IS the button — that is the interaction the game has, and
             a separate bar under a picture of a chest is not it. */}
         <button
+          data-option-index={openOption?.index}
           className={`gs-treasure-hit${opened ? " is-opened" : ""}`}
           disabled={!onChoose || openOption == null}
           onClick={() => {
@@ -193,6 +194,7 @@ export default function EventScreen({ step, onChoose }: { step: Step; onChoose?:
             return (
               <div key={o.index}>
                 <button
+                  data-option-index={o.index}
                   className={
                     "gs-event-option" + (taken ? " is-taken" : "") + (locked ? " is-locked" : "")
                     + markClass(markFor(marks, "choose_option", { option_index: o.index }))

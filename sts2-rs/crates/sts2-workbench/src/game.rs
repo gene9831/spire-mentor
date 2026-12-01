@@ -256,16 +256,29 @@ impl Game {
         ascension: u8,
         act1: &str,
     ) -> Result<Value, GameError> {
+        self.start_for_roster(character, seed, ascension, act1, None)
+    }
+
+    /// Create a private run seat while using the shared seed for the world.
+    pub fn start_for_roster(
+        &mut self,
+        character: &str,
+        seed: &str,
+        ascension: u8,
+        act1: &str,
+        roster: Option<(u8, u8)>,
+    ) -> Result<Value, GameError> {
         let cid = rmx::character_from_str(character).map_err(GameError)?;
         self.character = character.to_string();
         self.act1 = act1.to_string();
-        self.rm = Some(build_run_manager(
+        self.rm = Some(build_run_for_roster(
             self.game_version,
             self.game_mode,
             cid,
             seed,
             ascension,
             act1,
+            roster,
         )?);
         self.option_actions.clear();
         self.shop_removal_pick = false;
@@ -2193,13 +2206,35 @@ pub fn build_run_manager(
     ascension: u8,
     act1: &str,
 ) -> Result<RunManager, GameError> {
+    build_run_for_roster(version, mode, cid, seed, ascension, act1, None)
+}
+
+fn build_run_for_roster(
+    version: GameVersion,
+    mode: GameMode,
+    cid: CharacterId,
+    seed: &str,
+    ascension: u8,
+    act1: &str,
+    roster: Option<(u8, u8)>,
+) -> Result<RunManager, GameError> {
     use sts2_content::run_callbacks::initialize_run_setup;
     use sts2_core::act_selection::ActVariant;
     check_game_mode(mode, version).map_err(GameError)?;
     let ascension = mode.forced_ascension().unwrap_or(ascension);
     check_mode_ascension(mode, ascension).map_err(GameError)?;
     // The mode is set before anything (Neow, act 1, run setup) rolls.
-    let rm = new_string_seed_run(version, cid, seed, ascension).with_game_mode(mode);
+    let mut rm = new_string_seed_run(version, cid, seed, ascension).with_game_mode(mode);
+    if let Some((slot, count)) = roster {
+        rm.run_state.lan_seat_index = slot;
+        rm.run_state.lan_party_size = count;
+        let rng = &mut rm.run_state.rng;
+        let slot = i64::from(slot);
+        rng.rewards = rng.named_at(slot, "rewards");
+        rng.shops = rng.named_at(slot, "shops");
+        rng.transformations = rng.named_at(slot, "transformations");
+        rng.non_combat_generation = rng.named_at(slot, "non_combat_generation");
+    }
     let mut rm = rm.with_neow_start();
     // Present on-obtain card removals / upgrades / transforms as player
     // card_selects, matching C#; grant the chosen Neow relic directly.
