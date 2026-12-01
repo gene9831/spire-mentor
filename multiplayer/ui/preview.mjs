@@ -11,7 +11,7 @@ if (process.env.ART_ORIGIN) {
   proxy['/wb-art-list.json'] = {target, changeOrigin: true};
 }
 const server = await preview({
-  root: here, configFile: false, publicDir: false,
+  root: here, configFile: false, publicDir: false, appType: 'mpa',
   build: {outDir: path.join(here, '../public')},
   preview: {host: '127.0.0.1', port: Number(process.env.PREVIEW_PORT || 4173), strictPort: true, proxy},
 });
