@@ -113,3 +113,6 @@ logs/import-game.log
 # Downloaded by `just fetch-weights` (weights/README.md): release assets, not git files.
 weights/*.pt
 sts2-pycli/data/e2e/*.e2ew
+
+# Version-specific workbench display bundle generated from local inputs.
+/sts2-rs/crates/sts2-workbench/data/game/v0.111.0/

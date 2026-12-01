@@ -1,5 +1,13 @@
 # spire-mentor
 
+## 局域网多人版 · LAN co-op
+
+本分支支持 2–4 人在局域网浏览器中共同爬塔。玩家可任意交错出牌，各自完成选牌，全部结束后敌人行动。
+
+[多人版使用与构建](multiplayer/README.md) · [Docker 部署](multiplayer/docs/deployment.md) · [规则与实测范围](multiplayer/docs/compatibility.md)
+
+## Upstream Spire Mentor
+
 [![CI](https://github.com/tfriedel/spire-mentor/actions/workflows/ci.yml/badge.svg)](https://github.com/tfriedel/spire-mentor/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-tfriedel.github.io%2Fspire--mentor-blue)](https://tfriedel.github.io/spire-mentor/)
 [![Steam Workshop](https://img.shields.io/badge/Steam_Workshop-Spire_Mentor-1b2838?logo=steam)](https://steamcommunity.com/sharedfiles/filedetails/?id=3821016481)

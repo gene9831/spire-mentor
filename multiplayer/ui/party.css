@@ -1,0 +1,64 @@
+html,body,#root{height:100%;margin:0;background:#110e0c;color:#f1e9db}
+body{min-width:0}
+.lan-lobby,.lan-play{--lan-gold:#e3bb73;--lan-rule:#5a4937;--lan-muted:#c2b6a2;box-sizing:border-box}
+.lan-lobby{min-height:100dvh;overflow-y:auto}
+.lan-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.lan-heading h1{margin:0;color:#f5dfab;font-family:var(--font-game,serif);font-size:clamp(34px,5vw,66px)}
+.lan-room,.lan-party,.lan-party>span{display:flex;align-items:center;gap:7px}
+.lan-room strong{font-size:26px;letter-spacing:.16em;color:var(--lan-gold)}
+.lan-lobby-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);align-items:center;min-height:55vh;gap:20px}
+.lan-setup{display:grid;gap:clamp(20px,3vh,42px);padding:clamp(16px,3vw,36px);border:1px solid #544333;border-radius:8px;background:linear-gradient(155deg,#30271fee,#1d1915ee);box-shadow:0 12px 30px #0008}
+.lan-setup .gs-launch-chars{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.lan-setup .gs-launch-char{min-width:0;width:auto}
+.lan-setup label{display:grid;gap:7px;font-weight:650;color:#e1cfaa}
+.lan-lobby form{display:grid;gap:10px}
+.lan-lobby input{min-width:0;box-sizing:border-box;width:100%;border:1px solid #806a4a;border-radius:4px;padding:11px 14px;color:#f4e8d6;background:#181511;font:inherit}
+.lan-lobby button:not(.gs-launch-char),.lan-prompt button{border:1px solid #8f7856;border-radius:5px;background:#443424;color:#f6ebd8;padding:9px 14px;font:inherit;cursor:pointer;min-height:40px}
+.lan-lobby button.lan-primary{background:linear-gradient(#785a31,#4a3621);border-color:#c4a06a;color:#fff2cd}
+.lan-lobby button:disabled{opacity:.64;cursor:default}
+.lan-lobby-grid .lan-hero img{height:clamp(155px,39vh,345px);object-fit:contain;max-width:100%}
+.lan-seats{list-style:none;margin:0;padding:0}
+.lan-seats li{display:flex;align-items:center;gap:10px;border-bottom:1px solid #514332;padding:7px 0}
+.lan-seats img,.lan-party img{width:30px;height:30px;object-fit:contain}
+.lan-ready{margin-inline-start:auto;color:var(--lan-muted)}
+.lan-play{display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden;color:var(--text)}
+.lan-runbar{min-height:33px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#1c1915;border-bottom:1px solid var(--lan-rule);padding:2px clamp(5px,1.3vw,18px);font-size:12px;color:#d0c5b3}
+.lan-runbar strong{color:var(--lan-gold);letter-spacing:.1em}
+.lan-party{gap:clamp(2px,1vw,14px)}
+.lan-party>span{gap:3px;white-space:nowrap}
+.lan-party .is-me{color:#ffdd9b}
+.lan-party img{width:23px;height:23px}
+.lan-surface{position:relative;min-height:0;flex:1;isolation:isolate;overflow:auto}
+.lan-surface>.gs-scene{box-sizing:border-box;min-height:100%}
+.lan-combat{overflow:clip}
+.lan-allies{position:absolute;inset:0;pointer-events:none;z-index:2}
+.lan-ally{position:absolute;transform:translateX(-50%);display:grid;justify-items:center;pointer-events:none}
+.lan-actor-name{font-size:12px;white-space:nowrap;background:#20180fcc;border-radius:4px;padding:1px 5px;color:#eedcb9}
+.lan-ally.can-target{filter:drop-shadow(0 0 6px #efc87e)}
+.lan-target{pointer-events:auto;position:absolute;inset:-3px;cursor:pointer;border:2px solid #deb66c;background:transparent;border-radius:8px;min-width:42px;min-height:42px}
+.lan-prompt,.lan-wait,.lan-error{margin:0;text-align:center;padding:7px 10px;background:#292118;color:#ffdfae;font-size:14px}
+.lan-prompt{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap}
+.lan-error{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);max-width:90vw;border:1px solid #bc725e;z-index:999}
+@media(max-width:640px){.lan-lobby-grid{display:block;min-height:0}.lan-lobby-grid .lan-hero{display:none}.lan-heading{gap:4px}.lan-room strong{font-size:20px}.lan-setup{padding:14px}.lan-actor-name{font-size:10px}.lan-runbar{font-size:11px}.lan-party img{width:19px;height:19px}}
+
+.lan-ally .gs-sprite.gs-player{height:var(--ally-height);max-height:var(--ally-height);max-width:100%;object-fit:contain}
+.lan-ally .gs-nameplate{display:none}
+.lan-ally .gs-combatant{max-width:100%}
+.lan-ally .gs-hptext{font-size:clamp(13px,1.2vw,18px)}
+.lan-ally .gs-sprite-wrap,.lan-ally .gs-sprite-body{max-width:100%}
+.lan-ally.can-target{z-index:3}
+.lan-prompt img{height:24px;width:24px;object-fit:contain;vertical-align:middle;margin-right:5px}
+.lan-surface>.lan-loot{height:100%;min-height:100%;container-type:size;display:grid;place-items:center}
+.lan-loot-panel{position:relative;width:min(81cqw,67cqh,526px);aspect-ratio:526/640;background:url('/assets/ui/reward_screen/reward_panel.png') center/100% 100% no-repeat}
+.lan-loot-panel .gs-treasure-banner{position:absolute;left:50%;top:-4.4%;transform:translateX(-50%);width:124%}
+.lan-loot-items{position:absolute;inset:18.6% 8% 9%;display:flex;flex-direction:column;gap:1.5%;overflow-y:auto}
+.lan-loot-row{position:relative;display:flex;align-items:center;gap:3px;min-height:44px}
+.lan-loot button{color:#fff1cf;font:inherit;font-weight:bold;cursor:pointer;text-shadow:0 1px 3px #140e06}
+.lan-loot button:focus-visible{outline:2px solid #ffd890;outline-offset:1px}
+.lan-loot button:not(:disabled):hover{filter:brightness(1.24)}
+.lan-loot button:disabled{cursor:default;filter:brightness(.67)}
+.lan-loot-take{flex:1;min-width:0;aspect-ratio:402/86;min-height:44px;padding:0 4% 0 6%;display:flex;align-items:center;gap:4%;text-align:left;border:0;background:url('/assets/ui/reward_screen/reward_item_button.png') center/100% 100% no-repeat}
+.lan-loot-take img{width:16%;aspect-ratio:1;object-fit:contain}
+.lan-loot-skip{min-height:44px;padding:4px;border:0;background:none}
+.lan-loot-proceed{position:absolute;right:max(3%,env(safe-area-inset-right));bottom:max(8%,env(safe-area-inset-bottom));border:0;background:url('/assets/ui/reward_screen/reward_skip_button.png') center/100% 100% no-repeat;min-height:48px;padding:10px 34px}
+@container (max-width:520px){.lan-loot-proceed{right:50%;bottom:3%;transform:translateX(50%)}}

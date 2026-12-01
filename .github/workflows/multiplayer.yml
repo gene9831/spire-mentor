@@ -1,0 +1,32 @@
+name: multiplayer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  multiplayer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: multiplayer
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@nextest
+      - run: cargo install wasm-bindgen-cli --version 0.2.120 --locked
+      - run: ./scripts/build.sh
+      - run: cargo nextest run --locked --offline --manifest-path engine/Cargo.toml
+      - run: node --test test/*.test.cjs ui/connection.test.mjs
+      - run: ../sts2-pycli/web/node_modules/.bin/tsc -p ui/tsconfig.json

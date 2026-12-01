@@ -1,0 +1,35 @@
+server {
+    listen 443 ssl;
+    server_name _;
+    ssl_certificate /etc/nginx/room-tls/cert.pem;
+    ssl_certificate_key /etc/nginx/room-tls/key.pem;
+    allow 127.0.0.1;
+    allow ${ROOM_LAN_CIDR};
+    deny all;
+    root /usr/share/nginx/html;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Cache-Control no-cache;
+
+    location /api/ {
+        client_max_body_size 16k;
+        proxy_pass http://game:3000;
+        proxy_set_header Host $http_host;
+    }
+    # The privately imported art tree stores some WebP sprites with .png paths.
+    location ~ ^/assets/.*\.png$ {
+        root /srv/upstream;
+        types { image/webp png; }
+        try_files $uri =404;
+    }
+    location /assets/ {
+        root /srv/upstream;
+        try_files $uri =404;
+    }
+    location = /wb-art-list.json {
+        root /srv/upstream;
+        try_files $uri =404;
+    }
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

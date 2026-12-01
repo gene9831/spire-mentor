@@ -1,0 +1,33 @@
+name: spire-mentor-run
+services:
+  game:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    init: true
+    user: "${ROOM_UID:-1000}:${ROOM_GID:-1000}"
+    working_dir: /game
+    command: ["node", "server/index.cjs"]
+    environment:
+      BIND: 0.0.0.0
+      ROOM_DB: /data/rooms.sqlite
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./server:/game/server:ro
+      - ./engine/pkg:/game/engine/pkg:ro
+      - ./data:/data
+  web:
+    image: nginx:1.28.3-alpine-slim
+    restart: unless-stopped
+    depends_on: [game]
+    environment:
+      ROOM_LAN_CIDR: "${ROOM_LAN_CIDR:?Set ROOM_LAN_CIDR in .env}"
+      NGINX_ENVSUBST_FILTER: "^ROOM_LAN_CIDR$$"
+    ports:
+      - "${ROOM_BIND_IP:-127.0.0.1}:${ROOM_HTTPS_PORT:-8445}:443"
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./public:/usr/share/nginx/html:ro
+      - ${ROOM_ART_DIR:-./private/art}:/srv/upstream:ro
+      - ${ROOM_CERT_DIR:-./private/certs}:/etc/nginx/room-tls:ro

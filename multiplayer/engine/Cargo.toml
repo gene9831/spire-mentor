@@ -1,0 +1,16 @@
+[package]
+name = "spire-lan-run"
+version = "0.1.0"
+edition = "2024"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+sts2-workbench = {path="../../sts2-rs/crates/sts2-workbench",default-features=false,features=["e2e"]}
+sts2-core = {path="../../sts2-rs/crates/sts2-core"}
+sts2-content = {path="../../sts2-rs/crates/sts2-content"}
+serde_json = "1"
+wasm-bindgen = "=0.2.120"
+getrandom = {version="0.2",features=["js"]}
+[profile.release]
+opt-level = 1
+debug = false
